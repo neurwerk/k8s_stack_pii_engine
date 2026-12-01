@@ -537,6 +537,9 @@ class PolicyService:
                 else ["Attachments are blocked by the configured policy."],
                 text_leaf_count=len(leaves),
             )
+        # A tool-source check alone does not opt the destination into text inspection.
+        if request.mcp_sources and not request.text_pii_enabled and request.visual_findings is None:
+            return None
         if safety := self._safety_match(leaves):
             actions_total.labels(action="block").inc()
             return PolicyResult(
