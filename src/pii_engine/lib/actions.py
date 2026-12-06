@@ -25,7 +25,7 @@ ACTION_REGISTRY: tuple[ActionSpec, ...] = (
     ActionSpec("pass", "pass", False, "pass", 1, "Entity passes through unmodified."),
     ActionSpec("block", "block", False, "fail", 9, "Reject the request before an LLM is called."),
     ActionSpec(
-        "reroute", "reroute", False, "warn", 8, "Route the request to a trusted local target."
+        "reroute", "reroute", False, "warn", 8, "Route the request to a trusted self-hosted target."
     ),
     ActionSpec(
         "mask",
