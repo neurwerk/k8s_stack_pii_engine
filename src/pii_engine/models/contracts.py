@@ -224,6 +224,7 @@ class SegmentRequest(StrictModel):
     scope: Literal["session", "request"]
     segments: list[TextSegment]
     text_pii_enabled: Annotated[bool, Field(strict=True)] = True
+    text_pii_observe: Annotated[bool, Field(strict=True)] = False
     attachments_present: Annotated[bool, Field(strict=True)] = False
     visual_findings: VisualFindings | None = None
     mcp_sources: list[Annotated[str, Field(max_length=64, pattern=r"^MCP_TOOL_[A-Z0-9_]+$")]] = (
@@ -237,6 +238,8 @@ class SegmentRequest(StrictModel):
     def validate_segments(self) -> SegmentRequest:
         """Keep IDs unique and visual controls restricted to converted model requests."""
         ids = [segment.id for segment in self.segments]
+        if self.text_pii_observe and not self.text_pii_enabled:
+            raise ValueError("observe requires text analysis")
         if len(ids) != len(set(ids)):
             raise ValueError("segment IDs must be unique")
         if self.visual_findings is not None and (
