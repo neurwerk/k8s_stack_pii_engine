@@ -169,6 +169,7 @@ class EngineRuntime:
         self._anonymizer = anonymizer
         self._hash_key = hash_key
         self.policy = self._policy_service(self.policy_settings)
+        self.observe_policy = self._policy_service(self.policy_settings, observe=True)
         self.limiter = AnalysisLimiter(
             settings.max_concurrent_analyses,
             settings.max_queued_analyses,
@@ -256,7 +257,7 @@ class EngineRuntime:
         policy_override: PolicyOverride | None = None,
     ) -> PolicyResult:
         """Preserve sessions, admission, and deadlines independently of provider schemas."""
-        request_scoped = request.scope == "request"
+        request_scoped = request.scope == "request" or request.text_pii_observe
         _validate_segment_caller(caller, request)
         self.policy.validate_segment_limits(request.segments)
         if not await self.ready():
@@ -269,6 +270,8 @@ class EngineRuntime:
             else self.policy_settings
         )
         policy = self._policy_service(active_policy) if policy_override is not None else self.policy
+        if request.text_pii_observe:
+            policy = self.observe_policy
         request_kind = _request_kind(request)
         validated_session_key = None if request_scoped else _validated_session_key(session_key)
         placeholder_namespace = (
@@ -577,7 +580,7 @@ class EngineRuntime:
             self.settings.policy_version,
         )
 
-    def _policy_service(self, policy: PolicySettings) -> PolicyService:
+    def _policy_service(self, policy: PolicySettings, *, observe: bool = False) -> PolicyService:
         validator = getattr(self._analyzer, "validate_policy", None)
         if validator is not None:
             validator(policy)
@@ -586,6 +589,7 @@ class EngineRuntime:
             self._anonymizer,
             self._hash_key,
             self.settings.policy_version,
+            observe=observe,
         )
         return PolicyService(self.settings, policy, self._analyzer, planner)
 
@@ -774,6 +778,8 @@ class EngineRuntime:
 
 
 def _validate_segment_caller(caller: str, request: SegmentRequest) -> None:
+    if request.text_pii_observe and caller != "adapter":
+        raise InvalidAnalysisRequestError("observe requires a destination adapter")
     if caller == "studio" and request.scope != "request":
         raise InvalidAnalysisRequestError("Studio analysis must be request-scoped")
     if request.visual_findings is not None and caller != "adapter":

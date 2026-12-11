@@ -63,12 +63,15 @@ class ActionPlanner:
         anonymizer: Anonymizer,
         hash_key: bytes,
         policy_scope: str,
+        *,
+        observe: bool = False,
     ) -> None:
         """Store validated policy and runtime-only key material."""
         self.policy = policy
         self.anonymizer = anonymizer
         self.hash_key = hash_key
         self.policy_scope = policy_scope
+        self.observe = observe
         self._by_entity = {entry.entity_type: entry for entry in policy.pii.entity_policies}
 
     def apply(
@@ -194,6 +197,8 @@ class ActionPlanner:
         return result
 
     def _resolve(self, entity_type: str) -> tuple[PIIAction, EntityPolicy | None]:
+        if self.observe:
+            return "pass", None
         entry = self._by_entity.get(entity_type)
         action, resolved_entry = (
             (entry.action, entry) if entry is not None else (self.policy.pii.default_action, None)
