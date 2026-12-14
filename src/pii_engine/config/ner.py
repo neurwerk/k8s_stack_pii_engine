@@ -140,6 +140,53 @@ PROFILES["gliner-multilingual-pii-v1"] = ModelProfile(
     max_tokens=512,
     prompt_overhead="server-managed",
 )
+PROFILES["gliner-nobody-pii-de-v1"] = ModelProfile(
+    kind="gliner",
+    languages=["de", "en", "nl"],
+    upstream="naeyn/nobody-pii-de",
+    revision="311329838bba75d974be36b042af7836f99b30fa",
+    label_mapping={
+        "person": "PERSON_NAME",
+        "address": "STREET_ADDRESS",
+        "date of birth": "DATE_OF_BIRTH",
+        "organization": "SENSITIVE_TEXT",
+    },
+    tokenizer="server-managed",
+    max_words=384,
+    max_tokens=512,
+    prompt_overhead="server-managed",
+)
+PROFILES["gliner-tarn-german-pii-v1"] = ModelProfile(
+    kind="gliner",
+    languages=["de"],
+    upstream="syntriq/tarn-german-pii-gliner-base",
+    revision="b5b1b217117e20cb1c701fb10e1487d97a2feff8",
+    label_mapping={
+        "person": "PERSON_NAME",
+        "email address": "EMAIL_ADDRESS",
+        "phone number": "PHONE_NUMBER",
+        "address": "STREET_ADDRESS",
+        "date of birth": "DATE_OF_BIRTH",
+        "iban": "IBAN",
+        "credit card number": "CREDIT_CARD_NUMBER",
+        "ip address": "IP_ADDRESS",
+        "customer number": "SENSITIVE_TEXT",
+        "tax identification number": "TAX_ID",
+        "tax number": "STEUERNUMMER",
+        "social security number": "NATIONAL_ID_NUMBER",
+        "health insurance number": "HEALTH_INSURANCE_ID",
+        "identity card number": "NATIONAL_ID_NUMBER",
+        "passport number": "PASSPORT_NUMBER",
+        "driver's license number": "DRIVERS_LICENSE_NUMBER",
+        "license plate number": "VEHICLE_REGISTRATION",
+        "doctor number": "SENSITIVE_TEXT",
+        "medical practice number": "SENSITIVE_TEXT",
+    },
+    tokenizer="server-managed",
+    max_words=384,
+    max_tokens=512,
+    prompt_overhead="server-managed",
+)
 _KSERVE_NAMES: dict[Literal["en", "de", "nl"], str] = {"en": "openpii", "de": "superclinical"}
 for _language, _name in _KSERVE_NAMES.items():
     _upstream, _revision = KSERVE_MODEL_PINS[_language]
