@@ -51,6 +51,7 @@ class LeafPlan:
     reroute_entities: set[str] = field(default_factory=set)
     matches: list[EntityMatch] = field(default_factory=list, repr=False)
     effective_matches: list[EntityMatch] = field(default_factory=list, repr=False)
+    partial_mask_starts: set[int] = field(default_factory=set, repr=False)
     transformed_values: dict[str, set[str]] = field(default_factory=dict, repr=False)
 
 
@@ -189,6 +190,16 @@ class ActionPlanner:
                 updated = self.anonymizer.apply(result, adjusted, effective, params)
                 if updated == result and action != "reroute":
                     raise ValueError("text transformation left the selected region unchanged")
+                mask = entry or self.policy.pii.default_operator
+                if (
+                    action == "mask"
+                    and plan.overlap_count
+                    and (
+                        mask.chars_to_mask < len(original)
+                        or updated[match.start : match.end] != mask.masking_char * len(original)
+                    )
+                ):
+                    plan.partial_mask_starts.add(match.start)
                 result = updated
             if action != "reroute":
                 plan.applied_actions.add(action)

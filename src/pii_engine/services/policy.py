@@ -696,10 +696,23 @@ def _overlap_coverage(prepared: list[tuple[TextLeaf, LeafPlan]]) -> dict[str, in
         )
         if owners != plan.transformed_counts:
             raise ValueError("incomplete text transformations")
-        if plan.overlap_count:
-            for entity, count in plan.entity_counts.items():
-                if plan.entity_actions[entity] != "pass" and count > owners[entity]:
-                    covered[entity] += count - owners[entity]
+        if not plan.overlap_count:
+            continue
+        # Both lists are ordered. Count coalesced detections in each fully
+        # protected union, excluding the one already counted as transformed.
+        index = 0
+        for region in plan.effective_matches:
+            owner = region.entity_type
+            partial = region.start in plan.partial_mask_starts
+            while index < len(plan.matches) and plan.matches[index].start < region.end:
+                entity = plan.matches[index].entity_type
+                index += 1
+                if partial or plan.entity_actions[entity] == "pass":
+                    continue
+                if entity == owner:
+                    owner = None
+                else:
+                    covered[entity] += 1
     return dict(covered)
 
 

@@ -109,6 +109,7 @@ async def test_adapter_negotiates_coverage_only_for_displaced_transformations(cl
     analyzer = get_runtime().policy.analyzer = Mock()
     analyzer.analyze.return_value = [
         EntityMatch("EMAIL_ADDRESS", 0, 3, 0.9, "test"),
+        EntityMatch("EMAIL_ADDRESS", 1, 3, 0.8, "duplicate"),
         EntityMatch("PHONE_NUMBER", 2, 6, 0.9, "test"),
         EntityMatch("EMAIL_ADDRESS", 5, 8, 0.9, "test"),
         EntityMatch("PERSON", 9, 13, 0.9, "test"),
@@ -126,6 +127,21 @@ async def test_adapter_negotiates_coverage_only_for_displaced_transformations(cl
             assert body["overlap_covered"] == {"EMAIL_ADDRESS": 2}
         else:
             assert "overlap_covered" not in body
+
+    # A suffix-only mask leaves the first displaced email entirely exposed.
+    runtime = get_runtime()
+    raw = runtime.policy_settings.model_dump(by_alias=True)
+    raw["pii"]["entityPolicies"][1].update(chars_to_mask=2, from_end=True)
+    runtime.policy = runtime._policy_service(PolicySettings.model_validate(raw))
+    runtime.policy.analyzer = analyzer
+    response = await client.post(
+        "/v2/adapter/analyze-segments",
+        json=_request("abcdefgh same xyz"),
+        headers={"x-pii-overlap-coverage": "counts"},
+    )
+    assert response.status_code == 200
+    assert response.json()["segments"] == [{"id": "s0", "text": "abcdef** same ***"}]
+    assert "overlap_covered" not in response.json()
 
 
 async def test_adapter_rejects_ineffective_mask_even_when_another_region_changed(client):
