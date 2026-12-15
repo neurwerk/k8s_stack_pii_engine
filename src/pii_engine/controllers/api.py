@@ -542,6 +542,7 @@ async def analyze_adapter_segments(
     request: SegmentRequest,
     caller: Caller = Depends(adapter_identity),
     session_key: str | None = Header(default=None, alias="x-pii-session-key"),
+    coverage: str | None = Header(default=None, alias="x-pii-overlap-coverage"),
 ) -> Response:
     """Analyze extracted text with trusted scope and request-local reversal."""
     try:
@@ -549,6 +550,10 @@ async def analyze_adapter_segments(
         response = AdapterSegmentAnalyzeResponse(
             **_segment_fields(result, request),
             report=PIIReport(rows=result.report_rows),
+            # Older strict adapters reject additional response fields.
+            overlap_covered=(
+                result.overlap_covered if coverage == "counts" and result.remote_allowed else {}
+            ),
             visual_findings=request.visual_findings,
             reversal=result.reversal,
         )

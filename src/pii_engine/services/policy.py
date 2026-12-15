@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Literal, cast
@@ -80,6 +81,7 @@ class PolicyResult:
     scan_performed: bool = False
     duration_ms: int | None = None
     overlap_count: int = 0
+    overlap_covered: dict[str, int] = field(default_factory=dict)
     cached_decision_applied: bool = False
     route_class: str | None = None
     reversal: dict[str, str] = field(default_factory=dict)
@@ -320,6 +322,7 @@ class PolicyService:
             report_rows=_report_rows(prepared),
             scan_performed=True,
             overlap_count=overlap_count,
+            overlap_covered=_overlap_coverage(prepared) if decision != "reroute" else {},
             route_class=route_class,
             reversal=reversal,
             response_notices=response_notices,
@@ -652,6 +655,7 @@ def block_result(result: PolicyResult) -> None:
     result.request = None
     result.route_class = None
     result.reversal = {}
+    result.overlap_covered = {}
     result.applied_actions = ["block"]
     has_block = any(row.action == "block" for row in result.report_rows)
     result.report_rows = [
@@ -677,6 +681,39 @@ def _merge_reversal(target: dict[str, str], source: dict[str, str]) -> None:
         if existing is not None and existing != plaintext:
             raise ValueError("one placeholder maps to multiple plaintext values")
         target[placeholder] = plaintext
+
+
+def _overlap_coverage(prepared: list[tuple[TextLeaf, LeafPlan]]) -> dict[str, int]:
+    """Count displaced non-pass detections only after every union owner transformed."""
+    covered: Counter[str] = Counter()
+    for _leaf, plan in prepared:
+        if not plan.entity_counts:
+            continue
+        owners = Counter(
+            match.entity_type
+            for match in plan.effective_matches
+            if plan.entity_actions[match.entity_type] != "pass"
+        )
+        if owners != plan.transformed_counts:
+            raise ValueError("incomplete text transformations")
+        if not plan.overlap_count:
+            continue
+        # Both lists are ordered. Count coalesced detections in each fully
+        # protected union, excluding the one already counted as transformed.
+        index = 0
+        for region in plan.effective_matches:
+            owner = region.entity_type
+            partial = region.start in plan.partial_mask_starts
+            while index < len(plan.matches) and plan.matches[index].start < region.end:
+                entity = plan.matches[index].entity_type
+                index += 1
+                if partial or plan.entity_actions[entity] == "pass":
+                    continue
+                if entity == owner:
+                    owner = None
+                else:
+                    covered[entity] += 1
+    return dict(covered)
 
 
 def _report_rows(prepared: list[tuple[TextLeaf, LeafPlan]]) -> list[PIIReportRow]:

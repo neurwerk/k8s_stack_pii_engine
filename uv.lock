@@ -559,7 +559,7 @@ wheels = [
 
 [[package]]
 name = "neurwerk-pii-engine"
-version = "0.20.0"
+version = "0.21.0"
 source = { editable = "." }
 dependencies = [
     { name = "boto3" },
