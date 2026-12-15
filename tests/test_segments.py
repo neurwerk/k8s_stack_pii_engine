@@ -111,6 +111,7 @@ async def test_studio_cannot_use_adapter_session_or_visual_controls(
 ) -> None:
     for request in (
         _request("text", scope="session"),
+        {**_request("text"), "stable_placeholders": True},
         {**_request("text"), "visual_findings": {"faces": {"scan_status": "complete", "count": 0}}},
     ):
         response = await client.post(path, json={"request": request})
@@ -511,7 +512,28 @@ async def test_overlapping_text_reroutes_require_one_canonical_target(
         assert all(row["transformed_count"] == 0 for row in body["report"]["rows"])
 
 
-async def test_document_scope_ignores_session_and_keeps_aliases_request_local(
+async def test_stable_placeholders_require_protected_model_text_and_trusted_key(
+    client: httpx.AsyncClient,
+) -> None:
+    endpoint = "/v2/adapter/analyze-segments"
+    request = {**_request("text"), "stable_placeholders": True}
+    for headers in ({}, {"x-pii-session-key": "z" * 64}):
+        response = await client.post(endpoint, json=request, headers=headers)
+        assert response.status_code == 400
+    for invalid in (
+        {"request_kind": "mcp"},
+        {"scope": "session"},
+        {"text_pii_observe": True},
+        {"text_pii_enabled": False},
+        {"stable_placeholders": "true"},
+    ):
+        response = await client.post(
+            endpoint, json={**request, **invalid}, headers={"x-pii-session-key": "a" * 64}
+        )
+        assert response.status_code == 400
+
+
+async def test_request_scope_keeps_aliases_local_unless_explicitly_stable(
     client: httpx.AsyncClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -531,6 +553,22 @@ async def test_document_scope_ignores_session_and_keeps_aliases_request_local(
     second = await client.post(endpoint, json=document, headers=key)
     assert first.status_code == second.status_code == 200
     assert first.json()["reversal"] != second.json()["reversal"]
+    for kind in ("chat", "responses"):
+        initial = {**_request("a@example.com", kind=kind), "stable_placeholders": True}
+        followup = {
+            **_request("b@example.com", "a@example.com", kind=kind),
+            "stable_placeholders": True,
+        }
+        first = await client.post(endpoint, json=initial, headers=key)
+        second = await client.post(endpoint, json=followup, headers=key)
+        other = await client.post(endpoint, json=initial, headers={"x-pii-session-key": "b" * 64})
+        assert first.status_code == second.status_code == other.status_code == 200
+        assert second.json()["analysis"]["scan_performed"]
+        aliases = first.json()["reversal"]
+        assert list(aliases.values()) == ["a@example.com"]
+        assert aliases.items() <= second.json()["reversal"].items()
+        assert "b@example.com" in second.json()["reversal"].values()
+        assert aliases != other.json()["reversal"]
     session.get.assert_not_awaited()
     session.set.assert_not_awaited()
     conversation = _request("a@example.com", scope="session")
