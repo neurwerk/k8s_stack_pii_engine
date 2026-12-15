@@ -9,6 +9,7 @@ import pytest
 
 from pii_engine.config.policy import PolicySettings
 from pii_engine.runtime import get_runtime
+from pii_engine.services.analyzer import EntityMatch
 
 
 def _request(*texts: str, kind: str = "chat", scope: str = "request") -> dict[str, object]:
@@ -102,6 +103,45 @@ async def test_segment_schema_rejects_duplicate_ids_and_provider_payloads(
     for request in (duplicate, provider):
         response = await client.post("/v2/adapter/analyze-segments", json=request)
         assert response.status_code == 400, response.text
+
+
+async def test_adapter_negotiates_coverage_only_for_displaced_transformations(client):
+    analyzer = get_runtime().policy.analyzer = Mock()
+    analyzer.analyze.return_value = [
+        EntityMatch("EMAIL_ADDRESS", 0, 3, 0.9, "test"),
+        EntityMatch("PHONE_NUMBER", 2, 6, 0.9, "test"),
+        EntityMatch("EMAIL_ADDRESS", 5, 8, 0.9, "test"),
+        EntityMatch("PERSON", 9, 13, 0.9, "test"),
+        EntityMatch("EMAIL_ADDRESS", 14, 17, 0.9, "test"),
+    ]
+    for headers in ({}, {"x-pii-overlap-coverage": "counts"}):
+        response = await client.post(
+            "/v2/adapter/analyze-segments", json=_request("abcdefgh same xyz"), headers=headers
+        )
+        assert response.status_code == 200
+        body = response.json()
+        assert body["segments"] == [{"id": "s0", "text": "******** same ***"}]
+        assert body["analysis"]["overlap_count"] == 1
+        if headers:
+            assert body["overlap_covered"] == {"EMAIL_ADDRESS": 2}
+        else:
+            assert "overlap_covered" not in body
+
+
+async def test_adapter_rejects_ineffective_mask_even_when_another_region_changed(client):
+    analyzer = get_runtime().policy.analyzer = Mock()
+    analyzer.analyze.return_value = [
+        EntityMatch("EMAIL_ADDRESS", 0, 3, 0.9, "test"),
+        EntityMatch("PHONE_NUMBER", 1, 3, 0.9, "test"),
+        EntityMatch("PHONE_NUMBER", 4, 7, 0.9, "test"),
+    ]
+    response = await client.post(
+        "/v2/adapter/analyze-segments",
+        json=_request("*** xyz"),
+        headers={"x-pii-overlap-coverage": "counts"},
+    )
+    assert response.status_code == 500
+    assert set(response.json()).isdisjoint({"segments", "reversal", "overlap_covered"})
 
 
 @pytest.mark.parametrize("path", ["/v2/studio/analyze-segments", "/v2/studio/evaluate-policy"])
@@ -553,6 +593,7 @@ async def test_request_scope_keeps_aliases_local_unless_explicitly_stable(
     second = await client.post(endpoint, json=document, headers=key)
     assert first.status_code == second.status_code == 200
     assert first.json()["reversal"] != second.json()["reversal"]
+    key["x-pii-overlap-coverage"] = "counts"
     for kind in ("chat", "responses"):
         initial = {**_request("a@example.com", kind=kind), "stable_placeholders": True}
         followup = {
@@ -563,7 +604,10 @@ async def test_request_scope_keeps_aliases_local_unless_explicitly_stable(
         second = await client.post(endpoint, json=followup, headers=key)
         other = await client.post(endpoint, json=initial, headers={"x-pii-session-key": "b" * 64})
         assert first.status_code == second.status_code == other.status_code == 200
-        assert second.json()["analysis"]["scan_performed"]
+        for response in (first, second, other):
+            assert response.json()["analysis"]["scan_performed"]
+            assert not response.json()["analysis"]["cached_decision_applied"]
+            assert "overlap_covered" not in response.json()
         aliases = first.json()["reversal"]
         assert list(aliases.values()) == ["a@example.com"]
         assert aliases.items() <= second.json()["reversal"].items()

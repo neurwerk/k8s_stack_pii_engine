@@ -591,6 +591,9 @@ class AdapterSegmentAnalyzeResponse(SegmentAnalysisResponse):
     """Carry bounded reports and request-local reversal only to the trusted adapter."""
 
     report: PIIReport
+    overlap_covered: dict[str, Annotated[int, Field(ge=1, le=10_000_000)]] = Field(
+        default_factory=dict, max_length=64, exclude_if=lambda counts: not counts
+    )
     visual_findings: VisualFindings | None = Field(
         default=None, exclude_if=lambda value: value is None
     )

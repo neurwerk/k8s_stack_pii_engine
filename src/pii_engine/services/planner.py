@@ -186,7 +186,10 @@ class ActionPlanner:
                 self._add_reversal(plan.reversal, replacement, original)
             else:
                 params = self._operator_params(effective, entry, adjusted.entity_type)
-                result = self.anonymizer.apply(result, adjusted, effective, params)
+                updated = self.anonymizer.apply(result, adjusted, effective, params)
+                if updated == result and action != "reroute":
+                    raise ValueError("text transformation left the selected region unchanged")
+                result = updated
             if action != "reroute":
                 plan.applied_actions.add(action)
                 actions_total.labels(action=action).inc()
