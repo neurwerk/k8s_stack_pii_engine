@@ -225,6 +225,7 @@ class SegmentRequest(StrictModel):
     segments: list[TextSegment]
     text_pii_enabled: Annotated[bool, Field(strict=True)] = True
     text_pii_observe: Annotated[bool, Field(strict=True)] = False
+    stable_placeholders: Annotated[bool, Field(strict=True)] = False
     attachments_present: Annotated[bool, Field(strict=True)] = False
     visual_findings: VisualFindings | None = None
     mcp_sources: list[Annotated[str, Field(max_length=64, pattern=r"^MCP_TOOL_[A-Z0-9_]+$")]] = (
@@ -240,6 +241,13 @@ class SegmentRequest(StrictModel):
         ids = [segment.id for segment in self.segments]
         if self.text_pii_observe and not self.text_pii_enabled:
             raise ValueError("observe requires text analysis")
+        if self.stable_placeholders and (
+            self.scope != "request"
+            or self.request_kind not in {"chat", "responses"}
+            or not self.text_pii_enabled
+            or self.text_pii_observe
+        ):
+            raise ValueError("stable placeholders require request-scoped model text protection")
         if len(ids) != len(set(ids)):
             raise ValueError("segment IDs must be unique")
         if self.visual_findings is not None and (

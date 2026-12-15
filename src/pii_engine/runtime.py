@@ -273,7 +273,11 @@ class EngineRuntime:
         if request.text_pii_observe:
             policy = self.observe_policy
         request_kind = _request_kind(request)
-        validated_session_key = None if request_scoped else _validated_session_key(session_key)
+        validated_session_key = (
+            _validated_session_key(session_key, required=request.stable_placeholders)
+            if not request_scoped or request.stable_placeholders
+            else None
+        )
         placeholder_namespace = (
             _conversation_placeholder_namespace(
                 validated_session_key,
@@ -281,8 +285,7 @@ class EngineRuntime:
                 self.settings.policy_version,
             )
             if caller == "adapter"
-            and request.request_kind == "chat"
-            and not request_scoped
+            and (request.stable_placeholders or request.request_kind == "chat")
             and validated_session_key is not None
             else None
         )
@@ -372,7 +375,11 @@ class EngineRuntime:
         raw_policy: dict[str, JsonValue] | None,
     ) -> PolicyEvaluationResult:
         """Evaluate one candidate under Studio admission limits without provider data."""
-        if request.scope != "request" or request.visual_findings is not None:
+        if (
+            request.scope != "request"
+            or request.visual_findings is not None
+            or request.stable_placeholders
+        ):
             raise InvalidAnalysisRequestError("Studio evaluation requires request-scoped text")
         self.policy.validate_segment_limits(request.segments)
         if caller != "studio":
@@ -778,6 +785,8 @@ class EngineRuntime:
 
 
 def _validate_segment_caller(caller: str, request: SegmentRequest) -> None:
+    if request.stable_placeholders and caller != "adapter":
+        raise InvalidAnalysisRequestError("stable placeholders require a destination adapter")
     if request.text_pii_observe and caller != "adapter":
         raise InvalidAnalysisRequestError("observe requires a destination adapter")
     if caller == "studio" and request.scope != "request":
@@ -786,8 +795,10 @@ def _validate_segment_caller(caller: str, request: SegmentRequest) -> None:
         raise InvalidAnalysisRequestError("visual findings require document adapter analysis")
 
 
-def _validated_session_key(value: str | None) -> str | None:
+def _validated_session_key(value: str | None, *, required: bool = False) -> str | None:
     if value is None:
+        if required:
+            raise InvalidAnalysisRequestError("missing trusted session key")
         return None
     if len(value) != 64 or any(character not in "0123456789abcdef" for character in value):
         raise InvalidAnalysisRequestError("invalid trusted session key")
