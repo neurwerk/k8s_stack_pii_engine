@@ -18,7 +18,7 @@ The [Base PII Engine chart](https://github.com/neurwerk/k8s_stack_base/tree/main
 | `PII_ENGINE_MAX_*`, concurrency and timeout settings | Independent request, response, text, receipt, admission, and execution limits. Exact fields and ranges are defined in `Settings`. |
 | `PII_ENGINE_NER_CACHE_*` | Enable and bound the optional process-memory NER findings cache. Its accounted bytes are not total process memory. |
 
-The chart mounts policy and NER configuration under `/etc/pii-engine`, TLS material under `/var/run/pii-engine/tls`, and selected model/tokenizer resources read-only. Runtime keys and dependency credentials come from Secrets. Credential setup belongs to the shared [OpenBao procedure](https://github.com/neurwerk/docs/blob/main/dev/operations/openbao.md).
+The chart mounts policy and NER configuration under `/etc/pii-engine`, TLS material under `/var/run/pii-engine/tls`, and selected model/tokenizer resources read-only. Runtime keys and dependency credentials come from Secrets. Credential setup belongs to the shared [OpenBao procedure](https://github.com/neurwerk/docs_dev/blob/main/operations/openbao.md).
 
 ## Verification and diagnosis
 
@@ -39,4 +39,4 @@ For startup failure, first compare supplied settings and mounted-file paths with
 
 The [publication workflow](../../.github/workflows/build-push.yaml) runs quality checks for pull requests and `main`. Version tags additionally verify the package version, publish a `linux/amd64` image to `ghcr.io/neurwerk/k8s-stack-pii-engine`, and record the digest in a GitHub Release. [`pyproject.toml`](../../pyproject.toml) owns the package version; Base owns the deployed image pin.
 
-Follow shared [image release procedures](https://github.com/neurwerk/docs/blob/main/dev/operations/image-releases.md) for publication and pin changes, and [platform upgrades and recovery](https://github.com/neurwerk/docs/blob/main/dev/operations/upgrades.md) for adoption. Recovery must account for the selected NER resources and Valkey session state. Restarting clears only the process-local NER cache; it is not a reset of Valkey decisions or reasoning receipts.
+Follow shared [image release procedures](https://github.com/neurwerk/docs_dev/blob/main/operations/image-releases.md) for publication and pin changes, and [platform upgrades and recovery](https://github.com/neurwerk/docs_dev/blob/main/operations/upgrades.md) for adoption. Recovery must account for the selected NER resources and Valkey session state. Restarting clears only the process-local NER cache; it is not a reset of Valkey decisions or reasoning receipts.

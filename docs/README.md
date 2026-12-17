@@ -8,4 +8,4 @@ The Engine owns detection and policy evaluation. The [gateway processor](https:/
 - [Development](development/README.md): local prerequisites, checks, and image build.
 - [Operations](operations/README.md): configuration, health checks, and recovery ownership.
 
-See the shared [platform architecture](https://github.com/neurwerk/docs/blob/main/dev/architecture/README.md) and [authentication guide](https://github.com/neurwerk/docs/blob/main/dev/authentication/README.md) for gateway and user-access boundaries.
+See the shared [platform architecture](https://github.com/neurwerk/docs_dev/blob/main/architecture/README.md) and [authentication guide](https://github.com/neurwerk/docs_dev/blob/main/architecture/authentication.md) for gateway and user-access boundaries.
